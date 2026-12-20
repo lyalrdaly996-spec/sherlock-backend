@@ -1,0 +1,173 @@
+<!DOCTYPE html>  <html lang="ar" dir="rtl">  
+<head>  
+<meta charset="UTF-8">  
+<meta name="viewport" content="width=device-width, initial-scale=1.0">  
+<title>Sherlock</title>  <style>  
+* {  
+  box-sizing: border-box;  
+}  
+  
+body {  
+  margin: 0;  
+  min-height: 100vh;  
+  background: #070d19;  
+  color: #eaf4ff;  
+  font-family: Arial, sans-serif;  
+  display: flex;  
+  flex-direction: column;  
+  align-items: center;  
+  justify-content: space-between;  
+  padding: 35px 20px;  
+}  
+  
+h1 {  
+  color: #55baff;  
+  letter-spacing: 4px;  
+  font-size: 32px;  
+}  
+  
+.status {  
+  color: #8da9c5;  
+  margin-top: -15px;  
+}  
+  
+.orb {  
+  width: 190px;  
+  height: 190px;  
+  border-radius: 50%;  
+  background: radial-gradient(  
+    circle, #80d9ff, #1675cf 45%, #07162d 75%  
+  );  
+  box-shadow: 0 0 35px #168bff, 0 0 90px #0754a9;  
+  animation: pulse 3s infinite ease-in-out;  
+}  
+  
+@keyframes pulse {  
+  50% {  
+    transform: scale(1.08);  
+    box-shadow: 0 0 55px #35baff, 0 0 110px #0754a9;  
+  }  
+}  
+  
+.message {  
+  color: #a9c8e5;  
+  text-align: center;  
+  min-height: 45px;  
+  line-height: 1.8;  
+  overflow-wrap: anywhere;  
+}  
+  
+button {  
+  background: linear-gradient(135deg, #168bff, #0750a5);  
+  border: 1px solid #55baff;  
+  color: white;  
+  padding: 17px 35px;  
+  border-radius: 35px;  
+  font-size: 18px;  
+  cursor: pointer;  
+}  
+  
+button:disabled {  
+  opacity: 0.6;  
+}  
+  
+.small {  
+  color: #718ba5;  
+  font-size: 12px;  
+  text-align: center;  
+}  
+</style>  </head>  <body>  <header>  
+  <h1>SHERLOCK</h1>  
+  <div class="status">مساعدك الذكي</div>  
+</header>  <div class="orb"></div>  <div>  
+  <div class="message" id="message">  
+    أنا شيرلوك، كيف يمكنني مساعدتك؟  
+  </div>  
+</div>  <button id="talkButton" onclick="listen()">  
+  🎙 تحدث مع شيرلوك  
+</button>  <div class="small">  
+  اضغط على الزر لبدء المحادثة الصوتية  
+</div>  <script>  
+  
+function speak(text) {  
+  if (!("speechSynthesis" in window)) {  
+    document.getElementById("message").textContent =  
+      "تحويل النص إلى صوت غير مدعوم.";  
+    return;  
+  }  
+  
+  window.speechSynthesis.cancel();  
+  
+  const speech = new SpeechSynthesisUtterance(text);  
+  speech.lang = "ar-IQ";  
+  speech.rate = 0.9;  
+  speech.pitch = 0.9;  
+  
+  window.speechSynthesis.speak(speech);  
+}  
+  
+function listen() {  
+  
+  const message = document.getElementById("message");  
+  const button = document.getElementById("talkButton");  
+  
+  const Recognition =  
+    window.SpeechRecognition ||  
+    window.webkitSpeechRecognition;  
+  
+  if (!Recognition) {  
+    message.textContent =  
+      "التعرف الصوتي غير مدعوم في هذا المتصفح. جرّب Chrome.";  
+    return;  
+  }  
+  
+  const recognition = new Recognition();  
+  
+  recognition.lang = "ar-IQ";  
+  recognition.interimResults = false;  
+  recognition.continuous = false;  
+  recognition.maxAlternatives = 1;  
+  
+  button.disabled = true;  
+  message.textContent = "شيرلوك يستمع إليك...";  
+  
+  recognition.onresult = function(event) {  
+  
+    const words = event.results[0][0].transcript;  
+  
+    message.textContent = "سمعتك تقول: " + words;  
+  
+    speak("سمعتك تقول: " + words);  
+  };  
+  
+  recognition.onerror = function(event) {  
+  
+    const errors = {  
+      "not-allowed": "لم تسمح باستخدام الميكروفون.",  
+      "service-not-allowed": "خدمة التعرف الصوتي غير مسموحة.",  
+      "no-speech": "لم أسمع صوتاً. حاول مرة أخرى.",  
+      "network": "تحقق من اتصال الإنترنت.",  
+      "audio-capture": "تعذر الوصول إلى الميكروفون.",  
+      "aborted": "تم إيقاف الاستماع.",  
+      "language-not-supported": "اللغة العربية غير مدعومة هنا."  
+    };  
+  
+    message.textContent =  
+      "خطأ: " +  
+      (errors[event.error] || event.error);  
+  };  
+  
+  recognition.onend = function() {  
+    button.disabled = false;  
+  };  
+  
+  try {  
+    recognition.start();  
+  } catch (error) {  
+    message.textContent = "تعذر بدء الاستماع: " + error.message;  
+    button.disabled = false;  
+  }  
+}  
+  
+</script>  </body>  
+</html>  
