@@ -134,7 +134,6 @@ button:disabled { opacity: 0.6; }
   <div class="message" id="activationMessage"></div>
 </section>
 
-
 <section id="appScreen" class="panel hidden">
 
   <header>
@@ -154,9 +153,7 @@ button:disabled { opacity: 0.6; }
     placeholder="اكتب سؤالك لشيرلوك..."
   >
 
-  <button id="sendButton">
-    إرسال
-  </button>
+  <button id="sendButton">إرسال</button>
 
   <button id="talkButton">
     🎙 تحدث مع شيرلوك
@@ -168,38 +165,34 @@ button:disabled { opacity: 0.6; }
 
 </section>
 
-
 <script>
-const activationScreen =
-  document.getElementById("activationScreen");
+const activationScreen = document.getElementById("activationScreen");
+const appScreen = document.getElementById("appScreen");
+const activationForm = document.getElementById("activationForm");
+const activationKey = document.getElementById("activationKey");
+const activationButton = document.getElementById("activationButton");
+const activationMessage = document.getElementById("activationMessage");
+const message = document.getElementById("message");
+const textInput = document.getElementById("textInput");
+const sendButton = document.getElementById("sendButton");
+const talkButton = document.getElementById("talkButton");
 
-const appScreen =
-  document.getElementById("appScreen");
+// قراءة رد الخادم بأمان، حتى لو لم يكن JSON
+async function readServerResponse(response) {
+  const raw = await response.text();
 
-const activationForm =
-  document.getElementById("activationForm");
+  try {
+    return JSON.parse(raw);
+  } catch (error) {
+    console.error("Server returned non-JSON:", raw);
 
-const activationKey =
-  document.getElementById("activationKey");
-
-const activationButton =
-  document.getElementById("activationButton");
-
-const activationMessage =
-  document.getElementById("activationMessage");
-
-const message =
-  document.getElementById("message");
-
-const textInput =
-  document.getElementById("textInput");
-
-const sendButton =
-  document.getElementById("sendButton");
-
-const talkButton =
-  document.getElementById("talkButton");
-
+    throw new Error(
+      "رد الخادم ليس JSON. رمز HTTP: " +
+      response.status +
+      ". قد تكون الصفحة غير موجودة أو حدث خطأ في النشر."
+    );
+  }
+}
 
 function showActivation(text = "") {
   appScreen.classList.add("hidden");
@@ -207,14 +200,11 @@ function showActivation(text = "") {
   activationMessage.textContent = text;
 }
 
-
 function showApp() {
   activationScreen.classList.add("hidden");
   appScreen.classList.remove("hidden");
-  message.textContent =
-    "أنا شيرلوك، كيف يمكنني مساعدتك؟";
+  message.textContent = "أنا شيرلوك، كيف يمكنني مساعدتك؟";
 }
-
 
 // فحص تفعيل الجهاز
 async function checkActivation() {
@@ -223,10 +213,11 @@ async function checkActivation() {
   try {
     const response = await fetch("/api/auth", {
       method: "GET",
-      credentials: "same-origin"
+      credentials: "same-origin",
+      cache: "no-store"
     });
 
-    const data = await response.json();
+    const data = await readServerResponse(response);
 
     if (response.ok && data.authenticated) {
       showApp();
@@ -235,16 +226,17 @@ async function checkActivation() {
     }
 
   } catch (error) {
-    showActivation("تعذر الاتصال. تحقق من الإنترنت.");
+    showActivation(error.message);
   }
 }
-
 
 // تفعيل الجهاز
 activationForm.addEventListener("submit", async function(event) {
   event.preventDefault();
 
-  const password = activationKey.value;
+  const password = activationKey.value.trim();
+
+  if (!password) return;
 
   activationButton.disabled = true;
   activationMessage.textContent = "جارٍ تفعيل الجهاز...";
@@ -253,28 +245,34 @@ activationForm.addEventListener("submit", async function(event) {
     const response = await fetch("/api/login", {
       method: "POST",
       credentials: "same-origin",
+      cache: "no-store",
       headers: {
         "Content-Type": "application/json"
       },
       body: JSON.stringify({ password })
     });
 
-    const data = await response.json();
+    const data = await readServerResponse(response);
 
     if (!response.ok) {
-      throw new Error(data.error || "فشل التفعيل.");
+      throw new Error(
+        data.error || "فشل التفعيل. رمز HTTP: " + response.status
+      );
     }
 
-    // التأكد من أن الخادم حفظ جلسة الجهاز
+    // التأكد من حفظ جلسة الجهاز
     const check = await fetch("/api/auth", {
       method: "GET",
-      credentials: "same-origin"
+      credentials: "same-origin",
+      cache: "no-store"
     });
 
-    const verified = await check.json();
+    const verified = await readServerResponse(check);
 
     if (!check.ok || !verified.authenticated) {
-      throw new Error("لم يتم تأكيد تفعيل الجهاز.");
+      throw new Error(
+        "لم يتم تأكيد التفعيل. تحقق من حفظ جلسة الجهاز."
+      );
     }
 
     activationKey.value = "";
@@ -282,12 +280,10 @@ activationForm.addEventListener("submit", async function(event) {
 
   } catch (error) {
     activationMessage.textContent = error.message;
-
   } finally {
     activationButton.disabled = false;
   }
 });
-
 
 // التحدث صوتياً
 function speak(text) {
@@ -303,7 +299,6 @@ function speak(text) {
   window.speechSynthesis.speak(speech);
 }
 
-
 // إرسال سؤال إلى شيرلوك
 async function askSherlock(words) {
   message.textContent = "شيرلوك يفكر...";
@@ -314,13 +309,14 @@ async function askSherlock(words) {
     const response = await fetch("/api/chat", {
       method: "POST",
       credentials: "same-origin",
+      cache: "no-store",
       headers: {
         "Content-Type": "application/json"
       },
       body: JSON.stringify({ message: words })
     });
 
-    const data = await response.json();
+    const data = await readServerResponse(response);
 
     if (response.status === 401) {
       showActivation("انتهى التفعيل. أعد تفعيل الجهاز.");
@@ -338,13 +334,11 @@ async function askSherlock(words) {
 
   } catch (error) {
     message.textContent = "حدث خطأ: " + error.message;
-
   } finally {
     talkButton.disabled = false;
     sendButton.disabled = false;
   }
 }
-
 
 // إرسال النص
 function sendText() {
@@ -361,7 +355,6 @@ sendButton.addEventListener("click", sendText);
 textInput.addEventListener("keydown", function(event) {
   if (event.key === "Enter") sendText();
 });
-
 
 // التعرف الصوتي
 function listen() {
@@ -418,7 +411,6 @@ function listen() {
 }
 
 talkButton.addEventListener("click", listen);
-
 
 // بدء فحص الجهاز
 checkActivation();
