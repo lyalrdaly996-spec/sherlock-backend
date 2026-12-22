@@ -93,46 +93,203 @@ button:disabled { opacity: 0.6; }
   font-size: 12px;
   text-align: center;
 }
+
+.panel {
+  width: 100%;
+  max-width: 380px;
+  text-align: center;
+  margin: auto;
+}
+
+.hidden { display: none !important; }
 </style>
 </head>
 
 <body>
 
-<header>
+<section id="activationScreen" class="panel hidden">
   <h1>SHERLOCK</h1>
-  <div class="status">مساعدك الذكي</div>
-</header>
+  <div class="status">تفعيل الجهاز</div>
 
-<div class="orb"></div>
+  <div class="orb"></div>
 
-<div class="message" id="message">
-  أنا شيرلوك، كيف يمكنني مساعدتك؟
-</div>
+  <div class="message">
+    أدخل رمز التفعيل مرة واحدة لربط جهازك بشيرلوك.
+  </div>
 
-<input
-  id="textInput"
-  type="text"
-  placeholder="اكتب سؤالك لشيرلوك..."
->
+  <form id="activationForm">
+    <input
+      id="activationKey"
+      type="password"
+      placeholder="رمز التفعيل"
+      autocomplete="current-password"
+      required
+    >
 
-<button id="sendButton" onclick="sendText()">
-  إرسال
-</button>
+    <button id="activationButton" type="submit">
+      🔐 تفعيل الجهاز
+    </button>
+  </form>
 
-<button id="talkButton" onclick="listen()">
-  🎙 تحدث مع شيرلوك
-</button>
+  <div class="message" id="activationMessage"></div>
+</section>
 
-<div class="small">
-  شيرلوك جاهز لمساعدتك
-</div>
+
+<section id="appScreen" class="panel hidden">
+
+  <header>
+    <h1>SHERLOCK</h1>
+    <div class="status">مساعدك الذكي</div>
+  </header>
+
+  <div class="orb"></div>
+
+  <div class="message" id="message">
+    أنا شيرلوك، كيف يمكنني مساعدتك؟
+  </div>
+
+  <input
+    id="textInput"
+    type="text"
+    placeholder="اكتب سؤالك لشيرلوك..."
+  >
+
+  <button id="sendButton">
+    إرسال
+  </button>
+
+  <button id="talkButton">
+    🎙 تحدث مع شيرلوك
+  </button>
+
+  <div class="small">
+    شيرلوك جاهز لمساعدتك
+  </div>
+
+</section>
+
 
 <script>
-const message = document.getElementById("message");
-const talkButton = document.getElementById("talkButton");
-const sendButton = document.getElementById("sendButton");
-const textInput = document.getElementById("textInput");
+const activationScreen =
+  document.getElementById("activationScreen");
 
+const appScreen =
+  document.getElementById("appScreen");
+
+const activationForm =
+  document.getElementById("activationForm");
+
+const activationKey =
+  document.getElementById("activationKey");
+
+const activationButton =
+  document.getElementById("activationButton");
+
+const activationMessage =
+  document.getElementById("activationMessage");
+
+const message =
+  document.getElementById("message");
+
+const textInput =
+  document.getElementById("textInput");
+
+const sendButton =
+  document.getElementById("sendButton");
+
+const talkButton =
+  document.getElementById("talkButton");
+
+
+function showActivation(text = "") {
+  appScreen.classList.add("hidden");
+  activationScreen.classList.remove("hidden");
+  activationMessage.textContent = text;
+}
+
+
+function showApp() {
+  activationScreen.classList.add("hidden");
+  appScreen.classList.remove("hidden");
+  message.textContent =
+    "أنا شيرلوك، كيف يمكنني مساعدتك؟";
+}
+
+
+// فحص تفعيل الجهاز
+async function checkActivation() {
+  showActivation("جارٍ فحص تفعيل الجهاز...");
+
+  try {
+    const response = await fetch("/api/auth", {
+      method: "GET",
+      credentials: "same-origin"
+    });
+
+    const data = await response.json();
+
+    if (response.ok && data.authenticated) {
+      showApp();
+    } else {
+      showActivation("هذا الجهاز يحتاج إلى التفعيل مرة واحدة.");
+    }
+
+  } catch (error) {
+    showActivation("تعذر الاتصال. تحقق من الإنترنت.");
+  }
+}
+
+
+// تفعيل الجهاز
+activationForm.addEventListener("submit", async function(event) {
+  event.preventDefault();
+
+  const password = activationKey.value;
+
+  activationButton.disabled = true;
+  activationMessage.textContent = "جارٍ تفعيل الجهاز...";
+
+  try {
+    const response = await fetch("/api/login", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ password })
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.error || "فشل التفعيل.");
+    }
+
+    // التأكد من أن الخادم حفظ جلسة الجهاز
+    const check = await fetch("/api/auth", {
+      method: "GET",
+      credentials: "same-origin"
+    });
+
+    const verified = await check.json();
+
+    if (!check.ok || !verified.authenticated) {
+      throw new Error("لم يتم تأكيد تفعيل الجهاز.");
+    }
+
+    activationKey.value = "";
+    showApp();
+
+  } catch (error) {
+    activationMessage.textContent = error.message;
+
+  } finally {
+    activationButton.disabled = false;
+  }
+});
+
+
+// التحدث صوتياً
 function speak(text) {
   if (!("speechSynthesis" in window)) return;
 
@@ -146,6 +303,8 @@ function speak(text) {
   window.speechSynthesis.speak(speech);
 }
 
+
+// إرسال سؤال إلى شيرلوك
 async function askSherlock(words) {
   message.textContent = "شيرلوك يفكر...";
   talkButton.disabled = true;
@@ -154,6 +313,7 @@ async function askSherlock(words) {
   try {
     const response = await fetch("/api/chat", {
       method: "POST",
+      credentials: "same-origin",
       headers: {
         "Content-Type": "application/json"
       },
@@ -161,6 +321,11 @@ async function askSherlock(words) {
     });
 
     const data = await response.json();
+
+    if (response.status === 401) {
+      showActivation("انتهى التفعيل. أعد تفعيل الجهاز.");
+      return;
+    }
 
     if (!response.ok) {
       throw new Error(data.error || "تعذر الحصول على الإجابة.");
@@ -173,12 +338,15 @@ async function askSherlock(words) {
 
   } catch (error) {
     message.textContent = "حدث خطأ: " + error.message;
+
   } finally {
     talkButton.disabled = false;
     sendButton.disabled = false;
   }
 }
 
+
+// إرسال النص
 function sendText() {
   const words = textInput.value.trim();
 
@@ -188,6 +356,14 @@ function sendText() {
   askSherlock(words);
 }
 
+sendButton.addEventListener("click", sendText);
+
+textInput.addEventListener("keydown", function(event) {
+  if (event.key === "Enter") sendText();
+});
+
+
+// التعرف الصوتي
 function listen() {
   const Recognition =
     window.SpeechRecognition ||
@@ -214,6 +390,7 @@ function listen() {
   recognition.onresult = function(event) {
     const words = event.results[0][0].transcript;
     processing = true;
+
     message.textContent = "سؤالك: " + words;
 
     askSherlock(words).finally(() => {
@@ -239,6 +416,12 @@ function listen() {
     talkButton.disabled = false;
   }
 }
+
+talkButton.addEventListener("click", listen);
+
+
+// بدء فحص الجهاز
+checkActivation();
 </script>
 
 </body>
