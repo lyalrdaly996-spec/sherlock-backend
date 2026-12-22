@@ -19,7 +19,7 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  padding: 35px 20px;
+  padding: 30px 20px;
 }
 
 h1 {
@@ -30,16 +30,17 @@ h1 {
 
 .status {
   color: #8da9c5;
-  margin-top: -15px;
+  text-align: center;
 }
 
 .orb {
-  width: 190px;
-  height: 190px;
+  width: 170px;
+  height: 170px;
   border-radius: 50%;
   background: radial-gradient(circle, #80d9ff, #1675cf 45%, #07162d 75%);
   box-shadow: 0 0 35px #168bff, 0 0 90px #0754a9;
   animation: pulse 3s infinite ease-in-out;
+  margin: 25px auto;
 }
 
 @keyframes pulse {
@@ -56,16 +57,34 @@ h1 {
   line-height: 1.8;
   overflow-wrap: anywhere;
   max-width: 330px;
+  margin: 15px auto;
+}
+
+input {
+  width: 100%;
+  max-width: 330px;
+  padding: 15px;
+  margin: 10px auto;
+  display: block;
+  border-radius: 12px;
+  border: 1px solid #287fc4;
+  background: #101e32;
+  color: white;
+  font-size: 16px;
+  text-align: center;
+  outline: none;
 }
 
 button {
   background: linear-gradient(135deg, #168bff, #0750a5);
   border: 1px solid #55baff;
   color: white;
-  padding: 17px 35px;
+  padding: 15px 28px;
   border-radius: 35px;
-  font-size: 18px;
+  font-size: 17px;
   cursor: pointer;
+  margin: 8px auto;
+  display: block;
 }
 
 button:disabled { opacity: 0.6; }
@@ -75,37 +94,184 @@ button:disabled { opacity: 0.6; }
   font-size: 12px;
   text-align: center;
 }
+
+.hidden { display: none !important; }
+
+.panel {
+  width: 100%;
+  max-width: 380px;
+  text-align: center;
+  margin: auto;
+}
 </style>
 </head>
 
 <body>
 
-<header>
+<!-- شاشة تسجيل الدخول -->
+<section id="loginScreen" class="panel hidden">
+
   <h1>SHERLOCK</h1>
-  <div class="status">مساعدك الذكي</div>
-</header>
+  <div class="status">منظومة الحماية</div>
 
-<div class="orb"></div>
+  <div class="orb"></div>
 
-<div>
+  <div class="message">
+    أدخل رمز الدخول للوصول إلى شيرلوك
+  </div>
+
+  <form id="loginForm">
+    <input
+      id="password"
+      type="password"
+      placeholder="رمز الدخول"
+      autocomplete="current-password"
+      required
+    >
+
+    <button id="loginButton" type="submit">
+      🔐 تسجيل الدخول
+    </button>
+  </form>
+
+  <div class="message" id="loginMessage"></div>
+
+</section>
+
+
+<!-- واجهة شيرلوك -->
+<section id="appScreen" class="panel hidden">
+
+  <header>
+    <h1>SHERLOCK</h1>
+    <div class="status">مساعدك الذكي</div>
+  </header>
+
+  <div class="orb"></div>
+
   <div class="message" id="message">
     أنا شيرلوك، كيف يمكنني مساعدتك؟
   </div>
-</div>
 
-<button id="talkButton" onclick="listen()">
-  🎙 تحدث مع شيرلوك
-</button>
+  <input
+    id="textInput"
+    type="text"
+    placeholder="اكتب سؤالك لشيرلوك..."
+  >
 
-<div class="small">
-  اضغط على الزر واطرح سؤالك
-</div>
+  <button id="sendButton" onclick="sendText()">
+    إرسال
+  </button>
+
+  <button id="talkButton" onclick="listen()">
+    🎙 تحدث مع شيرلوك
+  </button>
+
+  <div class="small">
+    يمكنك الكتابة أو التحدث معي
+  </div>
+
+</section>
+
 
 <script>
 
-const message = document.getElementById("message");
-const button = document.getElementById("talkButton");
+const loginScreen = document.getElementById("loginScreen");
+const appScreen = document.getElementById("appScreen");
 
+const loginForm = document.getElementById("loginForm");
+const passwordInput = document.getElementById("password");
+const loginButton = document.getElementById("loginButton");
+const loginMessage = document.getElementById("loginMessage");
+
+const message = document.getElementById("message");
+const talkButton = document.getElementById("talkButton");
+const sendButton = document.getElementById("sendButton");
+const textInput = document.getElementById("textInput");
+
+
+// التحقق من جلسة الدخول عند فتح التطبيق
+async function checkLogin() {
+  loginScreen.classList.remove("hidden");
+  loginMessage.textContent = "جارٍ التحقق من الحماية...";
+
+  try {
+    const response = await fetch("/api/auth", {
+      method: "GET",
+      credentials: "same-origin"
+    });
+
+    const data = await response.json();
+
+    if (response.ok && data.authenticated) {
+      showApp();
+    } else {
+      showLogin();
+    }
+
+  } catch (error) {
+    loginMessage.textContent =
+      "تعذر الاتصال. تحقق من الإنترنت وحاول مجدداً.";
+  }
+}
+
+
+// عرض شاشة الدخول
+function showLogin() {
+  appScreen.classList.add("hidden");
+  loginScreen.classList.remove("hidden");
+  passwordInput.value = "";
+  passwordInput.focus();
+}
+
+
+// عرض واجهة شيرلوك
+function showApp() {
+  loginScreen.classList.add("hidden");
+  appScreen.classList.remove("hidden");
+  message.textContent = "أنا شيرلوك، كيف يمكنني مساعدتك؟";
+}
+
+
+// تسجيل الدخول
+loginForm.addEventListener("submit", async function(event) {
+  event.preventDefault();
+
+  const password = passwordInput.value;
+
+  if (!password) return;
+
+  loginButton.disabled = true;
+  loginMessage.textContent = "جارٍ التحقق من رمز الدخول...";
+
+  try {
+    const response = await fetch("/api/login", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ password })
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.error || "تعذر تسجيل الدخول.");
+    }
+
+    passwordInput.value = "";
+    showApp();
+
+  } catch (error) {
+    loginMessage.textContent = error.message;
+  } finally {
+    loginButton.disabled = false;
+  }
+});
+
+
+// الصوت
 function speak(text) {
   if (!("speechSynthesis" in window)) return;
 
@@ -119,13 +285,19 @@ function speak(text) {
   window.speechSynthesis.speak(speech);
 }
 
+
+// إرسال السؤال إلى شيرلوك
 async function askSherlock(words) {
 
   message.textContent = "شيرلوك يفكر...";
 
+  talkButton.disabled = true;
+  sendButton.disabled = true;
+
   try {
     const response = await fetch("/api/chat", {
       method: "POST",
+      credentials: "same-origin",
       headers: {
         "Content-Type": "application/json"
       },
@@ -136,8 +308,15 @@ async function askSherlock(words) {
 
     const data = await response.json();
 
+    if (response.status === 401) {
+      showLogin();
+      loginMessage.textContent =
+        "انتهت جلسة الدخول. سجّل الدخول مجدداً.";
+      return;
+    }
+
     if (!response.ok) {
-      throw new Error(data.error || "تعذر الحصول على الإجابة");
+      throw new Error(data.error || "تعذر الحصول على الإجابة.");
     }
 
     const reply = data.reply || "لم تصل إجابة من شيرلوك.";
@@ -146,13 +325,27 @@ async function askSherlock(words) {
     speak(reply);
 
   } catch (error) {
-    message.textContent =
-      "حدث خطأ: " + error.message;
+    message.textContent = "حدث خطأ: " + error.message;
+
   } finally {
-    button.disabled = false;
+    talkButton.disabled = false;
+    sendButton.disabled = false;
   }
 }
 
+
+// إرسال النص
+function sendText() {
+  const words = textInput.value.trim();
+
+  if (!words) return;
+
+  textInput.value = "";
+  askSherlock(words);
+}
+
+
+// التعرف الصوتي
 function listen() {
 
   const Recognition =
@@ -172,7 +365,7 @@ function listen() {
   recognition.continuous = false;
   recognition.maxAlternatives = 1;
 
-  button.disabled = true;
+  talkButton.disabled = true;
   message.textContent = "شيرلوك يستمع إليك...";
 
   let processing = false;
@@ -193,19 +386,18 @@ function listen() {
       "not-allowed": "لم تسمح باستخدام الميكروفون.",
       "no-speech": "لم أسمع صوتاً. حاول مرة أخرى.",
       "network": "تحقق من اتصال الإنترنت.",
-      "audio-capture": "تعذر الوصول إلى الميكروفون.",
-      "language-not-supported": "اللغة العربية غير مدعومة."
+      "audio-capture": "تعذر الوصول إلى الميكروفون."
     };
 
     message.textContent =
       errors[event.error] || "خطأ: " + event.error;
 
-    button.disabled = false;
+    talkButton.disabled = false;
   };
 
   recognition.onend = function() {
     if (!processing) {
-      button.disabled = false;
+      talkButton.disabled = false;
     }
   };
 
@@ -213,9 +405,13 @@ function listen() {
     recognition.start();
   } catch (error) {
     message.textContent = "تعذر بدء الاستماع.";
-    button.disabled = false;
+    talkButton.disabled = false;
   }
 }
+
+
+// بدء التحقق
+checkLogin();
 
 </script>
 
