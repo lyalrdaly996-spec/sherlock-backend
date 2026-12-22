@@ -1,6 +1,8 @@
+
 const crypto = require("crypto");
+
 module.exports = async (req, res) => {
-  res.setHeader("Access-Control-Allow-Origin", "*");
+  // السماح بطلبات التهيئة
   res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type");
 
@@ -10,11 +12,77 @@ module.exports = async (req, res) => {
 
   if (req.method !== "POST") {
     return res.status(405).json({
-      error: "استخدم POST"
+      error: "طريقة الطلب غير مسموحة."
     });
   }
 
   try {
+    // التحقق من إعداد مفتاح الحماية
+    const secret = process.env.SHERLOCK_ACCESS_KEY;
+
+    if (!secret) {
+      return res.status(500).json({
+        error: "إعداد الحماية غير مكتمل."
+      });
+    }
+
+    // قراءة جلسة تسجيل الدخول
+    const cookie = req.headers.cookie || "";
+    const match = cookie.match(
+      /(?:^|;\s*)sherlock_session=([^;]+)/
+    );
+
+    if (!match) {
+      return res.status(401).json({
+        error: "يجب تسجيل الدخول إلى Sherlock أولاً."
+      });
+    }
+
+    // التحقق من صحة الجلسة
+    const parts = match[1].split(".");
+
+    if (parts.length !== 2) {
+      return res.status(401).json({
+        error: "جلسة الدخول غير صالحة."
+      });
+    }
+
+    const [payload, signature] = parts;
+
+    const expected = crypto
+      .createHmac("sha256", secret)
+      .update(payload)
+      .digest("base64url");
+
+    const receivedBuffer = Buffer.from(signature);
+    const expectedBuffer = Buffer.from(expected);
+
+    if (
+      receivedBuffer.length !== expectedBuffer.length ||
+      !crypto.timingSafeEqual(
+        receivedBuffer,
+        expectedBuffer
+      )
+    ) {
+      return res.status(401).json({
+        error: "جلسة الدخول غير صالحة."
+      });
+    }
+
+    const session = JSON.parse(
+      Buffer.from(payload, "base64url").toString()
+    );
+
+    if (
+      typeof session.expires !== "number" ||
+      session.expires < Math.floor(Date.now() / 1000)
+    ) {
+      return res.status(401).json({
+        error: "انتهت جلسة الدخول. سجّل الدخول مجدداً."
+      });
+    }
+
+    // قراءة رسالة المستخدم
     const message = req.body?.message;
 
     if (!message || typeof message !== "string") {
@@ -23,12 +91,14 @@ module.exports = async (req, res) => {
       });
     }
 
+    // التحقق من مفتاح Gemini
     if (!process.env.GEMINI_API_KEY) {
       return res.status(500).json({
         error: "مفتاح Gemini غير مضبوط."
       });
     }
 
+    // الاتصال بذكاء Gemini
     const response = await fetch(
       "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
       {
@@ -92,7 +162,8 @@ module.exports = async (req, res) => {
       console.error("Gemini error:", response.status, data);
 
       return res.status(502).json({
-        error: "تعذر الاتصال بالذكاء الاصطناعي. رمز الخطأ: " + response.status
+        error: "تعذر الاتصال بالذكاء الاصطناعي. رمز الخطأ: " +
+          response.status
       });
     }
 
