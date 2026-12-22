@@ -13,12 +13,14 @@ module.exports = (req, res) => {
     }
 
     const cookie = req.headers.cookie || "";
-    const match = cookie.match(/(?:^|;\s*)sherlock_session=([^;]+)/);
+    const match = cookie.match(
+      /(?:^|;\s*)sherlock_session=([^;]+)/
+    );
 
     if (!match) {
       return res.status(401).json({
         authenticated: false,
-        error: "سجّل الدخول أولاً."
+        error: "الجهاز غير مفعّل."
       });
     }
 
@@ -57,7 +59,8 @@ module.exports = (req, res) => {
     }
 
     return res.status(200).json({
-      authenticated: true
+      authenticated: true,
+      deviceActivated: true
     });
 
   } catch (error) {
@@ -68,7 +71,7 @@ module.exports = (req, res) => {
 
     return res.status(401).json({
       authenticated: false,
-      error: "انتهت الجلسة. سجّل الدخول مجدداً."
+      error: "التفعيل غير صالح. أعد تفعيل الجهاز."
     });
   }
 };
